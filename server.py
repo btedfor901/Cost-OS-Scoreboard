@@ -425,7 +425,7 @@ def resolve_redirect(url):
 
 NEXTIVA_API   = "https://analytics.nextiva.com/nextos/reports/public/{report_id}"
 FALLBACK_ID   = "a2c5d0de-135f-11f1-8409-0050569d50ec"
-EXCLUDED_REPS = {"Marshall Johnson", "Jake Dahlquist", "Bill Cronn", "Giovanni Orfin", "majohnson0646450@nextiva.com", "jadahlquist1610044@nextiva.com", "giorfin5106591@nextiva.com"}
+EXCLUDED_REPS = {"Marshall Johnson", "Jake Dahlquist", "Bill Cronn", "Galen Urbanski", "Galen", "Giovanni Orfin", "majohnson0646450@nextiva.com", "jadahlquist1610044@nextiva.com", "giorfin5106591@nextiva.com"}
 
 
 def is_date_string(s):
@@ -637,6 +637,10 @@ def _apply_adjustments_to(data):
         adj_calls    = entry["adjustCalls"]
         adj_talk_sec = entry["adjustSeconds"]
 
+        # Never let an old adjustment put a hidden rep back on the board
+        if rep_name in EXCLUDED_REPS:
+            continue
+
         # Collect each matching rep dict once (today and history may share objects)
         targets = {}
         if data.get("today", {}).get("reportDate", date_str) == date_str:
@@ -803,15 +807,20 @@ def run_scrape():
             "time": current_time,
             "reps": {r["name"]: r["totalCalls"] for r in today_reps},
         })
+    for p in intraday_points:
+        p["reps"] = {n: c for n, c in p["reps"].items() if n not in EXCLUDED_REPS}
     intraday_data = {"date": today_str, "points": intraday_points}
 
-    hist_map = {s["date"]: s for s in existing.get("history", [])}
+    # Drop hidden reps from carried-over days too (fresh days are already filtered)
+    hist_map = {s["date"]: {**s, "reps": [r for r in s["reps"]
+                                          if r["name"] not in EXCLUDED_REPS]}
+                for s in existing.get("history", [])}
     for date, reps in all_dates.items():
         # Deep copy so today's reps and history's reps are separate objects
         hist_map[date] = {"date": date, "reps": copy.deepcopy(reps)}
     history = sorted(hist_map.values(), key=lambda x: x["date"], reverse=True)[:90]
 
-    demos       = fetch_demos_sheet()
+    demos       = {k: v for k, v in fetch_demos_sheet().items() if k not in EXCLUDED_REPS}
     demos_total = sum(demos.values())
     demos_reps  = [{"name": k, "demos": v} for k, v in demos.items()]
 
